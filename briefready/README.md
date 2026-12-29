@@ -1,11 +1,7 @@
 # BriefReady — Project Brief Review (Team Caraxes)
 
-BriefReady is a privacy-first website for solo freelance web developers and UI/UX designers. Users paste one raw client project request (WhatsApp, Slack, or email) and turn it into an honest, quote-backed brief—separating **Confirmed**, **Unclear**, and **Missing** details with zero silent assumptions and zero database storage.
+BriefReady is a website where freelancers and small teams paste a project request received by chat or email and receive an editable draft brief. It separates **Confirmed** requirements from **Unclear** wording and **Missing** decisions, quotes the original request alongside the review, produces a **deliverables checklist** and **short, prioritized questions for the client**, and lets users **edit and copy** the result—without silently inventing assumptions. No integrations are required.
 
-## Three Signature Features
-1. **Live Assumption Quarantine:** Number each sentence (`C1`, `C2`, `C3`); verify quotes verbatim in Python; route failed claims to a visible Quarantine panel; highlight source quotes on click with manual reject.
-2. **Expectation-Gap Cards & Conflict Alerts:** Flag vague terms (`"modern"`, `"simple"`, `"ASAP"`) with two `Unconfirmed` interpretations and one question; fire alerts on conflict combos (`"simple"` + `"payments"`); copy prioritized questions.
-3. **Scope-Lock Diff & Creep Radar:** Lock the approved brief in browser memory, paste the client's reply, list changes as `Answered`, `New`, or `Changed` with reply quotes, and update only items explicitly accepted by the user.
 
 ## Team Caraxes & File Ownership
 
