@@ -1,0 +1,15 @@
+# Team Caraxes Ownership Map (replace handles with real GitHub usernames)
+# /frontend/                                @ushank-github-handle
+# /docs/                                    @ushank-github-handle
+# /backend/app/main.py                      @atharva-github-handle
+# /backend/app/core/                        @atharva-github-handle
+# /backend/app/schemas/                     @atharva-github-handle
+# /backend/app/api/                         @atharva-github-handle
+# /backend/app/services/clause_indexer.py   @atharva-github-handle
+# /backend/tests/test_api.py                @atharva-github-handle
+# /backend/app/ai/                          @prince-github-handle
+# /backend/app/services/verifier.py         @prince-github-handle
+# /backend/app/services/conflict_detector.py @prince-github-handle
+# /backend/app/services/diff_engine.py      @prince-github-handle
+# /backend/tests/sample_requests.json       @prince-github-handle
+# /backend/tests/test_verifier.py           @prince-github-handle

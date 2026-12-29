@@ -1,0 +1,6 @@
+{
+  "name": "briefready-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "comment": "TODO [USHANK]: Initialize Next.js (App Router), TypeScript, and Tailwind CSS dependencies."
+}
