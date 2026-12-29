@@ -310,3 +310,4 @@ async def diff(
     return DiffResponse(
         brief_fingerprint=_fingerprint(brief), reply_text=reply,
         reply_clauses=reply_clauses, items=items, quarantined=quarantine.items)
+    
