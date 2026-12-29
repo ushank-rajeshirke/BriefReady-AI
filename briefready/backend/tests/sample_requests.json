@@ -1,1 +1,246 @@
-[]
+[
+  {
+    "id": "SR01",
+    "title": "Simple Bakery Site with Payments",
+    "domain": "ecommerce",
+    "raw_text": "Hey I need a simple website for my bakery. Customers should place orders and pay with Stripe payments right on the site. Make it look modern and clean.",
+    "clauses": [
+      { "id": "C1", "text": "Hey I need a simple website for my bakery.", "start": 0, "end": 42 },
+      { "id": "C2", "text": "Customers should place orders and pay with Stripe payments right on the site.", "start": 43, "end": 120 },
+      { "id": "C3", "text": "Make it look modern and clean.", "start": 121, "end": 151 }
+    ],
+    "expected_vague_terms": ["simple", "modern", "clean"],
+    "expected_conflicts": ["simple_plus_payments"],
+    "expected_missing_topics": ["budget", "timeline", "delivery_radius"],
+    "expected_risk_level": "high",
+    "sample_reply": "We can start with a Stripe payment link for 5 cakes. Budget is $1,500 and launch next month.",
+    "expected_diff_categories": ["answered", "changed"]
+  },
+  {
+    "id": "SR02",
+    "title": "Low-Budget Multi-Vendor Marketplace",
+    "domain": "marketplace",
+    "raw_text": "Looking for someone on a tight budget to build an Airbnb-style marketplace with chat, Stripe payments, and an admin dashboard. Need it ASAP.",
+    "clauses": [
+      { "id": "C1", "text": "Looking for someone on a tight budget to build an Airbnb-style marketplace with chat, Stripe payments, and an admin dashboard.", "start": 0, "end": 126 },
+      { "id": "C2", "text": "Need it ASAP.", "start": 127, "end": 140 }
+    ],
+    "expected_vague_terms": ["asap"],
+    "expected_conflicts": ["low_budget_plus_complex_scope", "urgent_timeline_plus_complex_scope"],
+    "expected_missing_topics": ["budget_amount", "exact_deadline", "commission_rules"],
+    "expected_risk_level": "high",
+    "sample_reply": "Actually let's drop chat for v1 and focus on listings only. Can we launch by May 15?",
+    "expected_diff_categories": ["changed"]
+  },
+  {
+    "id": "SR03",
+    "title": "One-Page Consulting Site That Grew a Blog & CRM",
+    "domain": "marketing_site",
+    "raw_text": "Just a single page landing page for my consulting business. Also include a blog, a client portal, and a built-in CRM to track leads.",
+    "clauses": [
+      { "id": "C1", "text": "Just a single page landing page for my consulting business.", "start": 0, "end": 59 },
+      { "id": "C2", "text": "Also include a blog, a client portal, and a built-in CRM to track leads.", "start": 60, "end": 132 }
+    ],
+    "expected_vague_terms": [],
+    "expected_conflicts": ["single_page_plus_multi_module"],
+    "expected_missing_topics": ["budget", "timeline", "copy_assets"],
+    "expected_risk_level": "medium",
+    "sample_reply": "Good point, let's link out to Notion for the blog and keep the site itself single page. Also add a contact form.",
+    "expected_diff_categories": ["changed", "new"]
+  },
+  {
+    "id": "SR04",
+    "title": "Offline Field App with Real-Time Sync",
+    "domain": "mobile_app",
+    "raw_text": "Our warehouse team needs a mobile app that works offline without wifi in the basement. At the same time, managers want real-time live updates and collaborative editing across devices.",
+    "clauses": [
+      { "id": "C1", "text": "Our warehouse team needs a mobile app that works offline without wifi in the basement.", "start": 0, "end": 86 },
+      { "id": "C2", "text": "At the same time, managers want real-time live updates and collaborative editing across devices.", "start": 87, "end": 183 }
+    ],
+    "expected_vague_terms": [],
+    "expected_conflicts": ["offline_plus_realtime"],
+    "expected_missing_topics": ["budget", "timeline", "conflict_resolution_policy", "platforms"],
+    "expected_risk_level": "high",
+    "sample_reply": "If two people edit the same item offline, newest timestamp should win automatically.",
+    "expected_diff_categories": ["answered"]
+  },
+  {
+    "id": "SR05",
+    "title": "Zero-Tracking Site with Meta Pixel & Hotjar",
+    "domain": "privacy_web",
+    "raw_text": "Privacy is huge for us: no cookies, no tracking, zero data stored anywhere. We also need Google Analytics, Meta Pixel retargeting, and Hotjar session replay set up before launch.",
+    "clauses": [
+      { "id": "C1", "text": "Privacy is huge for us: no cookies, no tracking, zero data stored anywhere.", "start": 0, "end": 75 },
+      { "id": "C2", "text": "We also need Google Analytics, Meta Pixel retargeting, and Hotjar session replay set up before launch.", "start": 76, "end": 178 }
+    ],
+    "expected_vague_terms": [],
+    "expected_conflicts": ["privacy_plus_tracking"],
+    "expected_missing_topics": ["legal_review", "consent_banner", "budget"],
+    "expected_risk_level": "medium",
+    "sample_reply": "Let's skip Hotjar and Meta Pixel and use privacy-friendly Plausible analytics only.",
+    "expected_diff_categories": ["changed"]
+  },
+  {
+    "id": "SR06",
+    "title": "Fixed-Price Startup Site with Open-Ended Scope",
+    "domain": "saas_marketing",
+    "raw_text": "We want a fixed price all-inclusive website with zero extra cost. It should cover homepage, pricing, docs, etc., and more tweaks along the way with unlimited revisions.",
+    "clauses": [
+       { "id": "C1", "text": "We want a fixed price all-inclusive website with zero extra cost.", "start": 0, "end": 65 },
+      { "id": "C2", "text": "It should cover homepage, pricing, docs, etc., and more tweaks along the way with unlimited revisions.", "start": 66, "end": 168 }
+    ],
+    "expected_vague_terms": ["etc", "and more"],
+    "expected_conflicts": ["fixed_scope_plus_open_ended"],
+    "expected_missing_topics": ["exact_page_count", "revision_cap", "budget_amount", "timeline"],
+    "expected_risk_level": "medium",
+    "sample_reply": "Okay, 5 total pages: Home, Features, Pricing, About, Contact. Max 2 rounds of revisions.",
+    "expected_diff_categories": ["answered"]
+  },
+  {
+    "id": "SR07",
+    "title": "Blazing Fast Portfolio with 3D WebGL & Autoplay Video",
+    "domain": "portfolio",
+    "raw_text": "Build me a lightweight, blazing fast portfolio that loads instantly on 3G. Hero section needs full-screen 3D WebGL scenes, parallax scrolling, and autoplay video reels.",
+    "clauses": [
+      { "id": "C1", "text": "Build me a lightweight, blazing fast portfolio that loads instantly on 3G.", "start": 0, "end": 74 },
+      { "id": "C2", "text": "Hero section needs full-screen 3D WebGL scenes, parallax scrolling, and autoplay video reels.", "start": 75, "end": 168 }
+    ],
+    "expected_vague_terms": ["lightweight"],
+    "expected_conflicts": ["lightweight_plus_heavy_media"],
+    "expected_missing_topics": ["budget", "timeline", "asset_formats"],
+    "expected_risk_level": "medium",
+    "sample_reply": "Let's swap the autoplay video for a compressed poster image and keep subtle parallax only.",
+    "expected_diff_categories": ["changed"]
+  },
+  {
+    "id": "SR08",
+    "title": "No-Login Recipe App with Profiles & Cross-Device Favorites",
+    "domain": "consumer_web",
+    "raw_text": "Keep it anonymous with no login and no signup walls. Users should still have a user profile, saved preferences, and favorites synced cross-device.",
+    "clauses": [
+      { "id": "C1", "text": "Keep it anonymous with no login and no signup walls.", "start": 0, "end": 52 },
+      { "id": "C2", "text": "Users should still have a user profile, saved preferences, and favorites synced cross-device.", "start": 53, "end": 146 }
+    ],
+    "expected_vague_terms": [],
+    "expected_conflicts": ["no_login_plus_personalization"],
+    "expected_missing_topics": ["budget", "timeline", "data_retention"],
+    "expected_risk_level": "medium",
+    "sample_reply": "Local browser storage only is fine for v1; we can add optional email sign-in later.",
+    "expected_diff_categories": ["answered"]
+  },
+  {
+    "id": "SR09",
+    "title": "Simple Internal Tool with Multi-Role Admin Panel",
+    "domain": "internal_tool",
+    "raw_text": "Need a basic internal tool for our ops team. It needs login, an admin panel, role-based permissions for 4 teams, and audit logs. Should be quick and intuitive.",
+    "clauses": [
+      { "id": "C1", "text": "Need a basic internal tool for our ops team.", "start": 0, "end": 44 },
+      { "id": "C2", "text": "It needs login, an admin panel, role-based permissions for 4 teams, and audit logs.", "start": 45, "end": 128 },
+      { "id": "C3", "text": "Should be quick and intuitive.", "start": 129, "end": 159 }
+    ],
+    "expected_vague_terms": ["basic", "quick", "intuitive"],
+    "expected_conflicts": ["simple_plus_auth_roles"],
+    "expected_missing_topics": ["budget", "timeline", "role_matrix", "data_source"],
+    "expected_risk_level": "high",
+    "sample_reply": "We actually only need 2 roles: Admin and Viewer. Also add CSV export for the audit log.",
+    "expected_diff_categories": ["changed", "new"]
+  },
+  {
+    "id": "SR10",
+    "title": "Rush AI Booking Platform",
+    "domain": "edtech",
+    "raw_text": "We have a product demo by Friday and need a booking system with an AI-powered tutor matcher and a custom CMS. Everything must feel seamless and scalable.",
+    "clauses": [
+      { "id": "C1", "text": "We have a product demo by Friday and need a booking system with an AI-powered tutor matcher and a custom CMS.", "start": 0, "end": 110 },
+      { "id": "C2", "text": "Everything must feel seamless and scalable.", "start": 111, "end": 154 }
+    ],
+    "expected_vague_terms": ["ai-powered", "everything", "seamless", "scalable"],
+    "expected_conflicts": ["urgent_timeline_plus_complex_scope"],
+    "expected_missing_topics": ["budget", "hosting", "matching_criteria"],
+    "expected_risk_level": "high",
+    "sample_reply": "For Friday's demo a mocked CMS with real Cal.com booking embeds works great. Budget is $2,200.",
+    "expected_diff_categories": ["answered", "changed"]
+  },
+  {
+    "id": "SR11",
+    "title": "Clear Scoped Restaurant Menu Refresh",
+    "domain": "hospitality",
+    "raw_text": "Please update our existing static restaurant menu page with 18 new dinner items from the attached PDF. Keep the existing font, colors, and layout. Budget is $400 and we need it live before June 10.",
+    "clauses": [
+      { "id": "C1", "text": "Please update our existing static restaurant menu page with 18 new dinner items from the attached PDF.", "start": 0, "end": 102 },
+      { "id": "C2", "text": "Keep the existing font, colors, and layout.", "start": 103, "end": 146 },
+      { "id": "C3", "text": "Budget is $400 and we need it live before June 10.", "start": 147, "end": 197 }
+       ],
+    "expected_vague_terms": [],
+    "expected_conflicts": [],
+    "expected_missing_topics": ["repo_or_cms_access"],
+    "expected_risk_level": "low",
+    "sample_reply": "Oh and forgot to mention, please add allergen icons next to each dish too.",
+    "expected_diff_categories": ["new"]
+  },
+  {
+    "id": "SR12",
+    "title": "Cheap Enterprise Fitness App",
+    "domain": "fitness",
+    "raw_text": "We need an affordable, enterprise-grade iOS and Android mobile app for our gym with live video coaching, subscription billing, and analytics.",
+    "clauses": [
+      { "id": "C1", "text": "We need an affordable, enterprise-grade iOS and Android mobile app for our gym with live video coaching, subscription billing, and analytics.", "start": 0, "end": 141 }
+    ],
+    "expected_vague_terms": ["affordable", "enterprise-grade"],
+    "expected_conflicts": ["low_budget_plus_complex_scope"],
+    "expected_missing_topics": ["budget_amount", "timeline", "app_store_accounts"],
+    "expected_risk_level": "high",
+    "sample_reply": "Let's launch as a web app first using Zoom links and Stripe subscriptions.",
+    "expected_diff_categories": ["changed"]
+  },
+  {
+    "id": "SR13",
+    "title": "Podcast Website Redesign",
+    "domain": "media",
+    "raw_text": "Redesign our weekly podcast website so it feels sleek, stunning, and makes our brand pop. Visitors should play episodes from RSS and join our newsletter. Need it soon.",
+    "clauses": [
+      { "id": "C1", "text": "Redesign our weekly podcast website so it feels sleek, stunning, and makes our brand pop.", "start": 0, "end": 89 },
+      { "id": "C2", "text": "Visitors should play episodes from RSS and join our newsletter.", "start": 90, "end": 153 },
+      { "id": "C3", "text": "Need it soon.", "start": 154, "end": 167 }
+    ],
+    "expected_vague_terms": ["sleek", "stunning", "pop", "soon"],
+    "expected_conflicts": [],
+    "expected_missing_topics": ["budget", "exact_deadline", "newsletter_provider", "reference_sites"],
+    "expected_risk_level": "medium",
+    "sample_reply": "We use ConvertKit for newsletters and love the look of acquired.fm. Target date is July 1.",
+    "expected_diff_categories": ["answered"]
+  },
+  {
+     "id": "SR14",
+    "title": "Chrome Extension with Smart Summarizer",
+    "domain": "browser_extension",
+    "raw_text": "Build a minimal Chrome extension that reads the active tab and generates a smart summary. Keep the popup super clean and robust. Timeline is flexible, budget around $1,200.",
+    "clauses": [
+      { "id": "C1", "text": "Build a minimal Chrome extension that reads the active tab and generates a smart summary.", "start": 0, "end": 89 },
+      { "id": "C2", "text": "Keep the popup super clean and robust.", "start": 90, "end": 128 },
+      { "id": "C3", "text": "Timeline is flexible, budget around $1,200.", "start": 129, "end": 172 }
+    ],
+    "expected_vague_terms": ["minimal", "smart", "clean", "robust"],
+    "expected_conflicts": [],
+    "expected_missing_topics": ["llm_api_billing", "chrome_store_publishing"],
+    "expected_risk_level": "medium",
+    "sample_reply": "Users can paste their own Gemini API key. Also add a Copy Markdown button.",
+    "expected_diff_categories": ["answered", "new"]
+  },
+  {
+    "id": "SR15",
+    "title": "Event Registration Landing Page & API Sync",
+    "domain": "events",
+    "raw_text": "Create a sleek event registration page for 300 attendees with a custom HubSpot webhook integration. We need the copy reviewed by our team before launch on September 20. Budget is $1,800.",
+    "clauses": [
+      { "id": "C1", "text": "Create a sleek event registration page for 300 attendees with a custom HubSpot webhook integration.", "start": 0, "end": 99 },
+      { "id": "C2", "text": "We need the copy reviewed by our team before launch on September 20.", "start": 100, "end": 168 },
+      { "id": "C3", "text": "Budget is $1,800.", "start": 169, "end": 186 }
+    ],"expected_vague_terms": ["sleek"],
+    "expected_conflicts": [],
+    "expected_missing_topics": ["hubspot_field_mapping", "ticket_pricing", "confirmation_email"],
+    "expected_risk_level": "low",
+    "sample_reply": "We pushed the event launch to September 27 and also need a QR check-in email sent automatically.",
+    "expected_diff_categories": ["changed", "new"]
+  }
+]
