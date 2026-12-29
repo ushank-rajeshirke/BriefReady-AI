@@ -1,7 +1,7 @@
 # BriefReady — Project Brief Review (Team Caraxes)
 
 BriefReady is a website where freelancers and small teams paste a project request received by chat or email and receive an editable draft brief. It separates **Confirmed** requirements from **Unclear** wording and **Missing** decisions, quotes the original request alongside the review, produces a **deliverables checklist** and **short, prioritized questions for the client**, and lets users **edit and copy** the result—without silently inventing assumptions. No integrations are required.
-vhgvhhbbbjbvvhvbjvhvjvvjvjvv
+
 
 ## Team Caraxes & File Ownership
 
