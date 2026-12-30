@@ -76,7 +76,7 @@ export function Footer({ showClosingBand = true }: FooterProps) {
               <div className="mt-12 grid w-full max-w-4xl grid-cols-1 gap-3 border-t border-white/15 pt-7 sm:grid-cols-3">
                 {[
                   { name: "Ushank Rajeshirke", role: "Frontend & Architecture" },
-                  { name: "Atharva Singh Chouhan", role: "Backend Developer" },
+                  { name: "Atharv Singh Chouhan", role: "Backend Developer" },
                   { name: "Prince Kumar", role: "AI / ML Developer" },
                 ].map((member) => (
                   <div

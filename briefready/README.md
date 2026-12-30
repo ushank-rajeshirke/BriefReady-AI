@@ -179,5 +179,5 @@ npm run dev
 | Member | Role | Owned Paths |
 | --- | --- | --- |
 | **Ushank Rajeshirke** *(Leader)* | Frontend & System Architecture | `frontend/`, `docs/`, `README.md` |
-| **Atharva Singh Chouhan** | Backend Developer | `backend/app/main.py`, `core/`, `schemas/`, `api/`, `services/clause_indexer.py`, `tests/test_api.py` |
+| **Atharv Singh Chouhan** | Backend Developer | `backend/app/main.py`, `core/`, `schemas/`, `api/`, `services/clause_indexer.py`, `tests/test_api.py` |
 | **Prince Kumar** | AI / ML Developer | `backend/app/ai/`, `services/verifier.py`, `services/conflict_detector.py`, `services/diff_engine.py`, `tests/sample_requests.json`, `tests/test_verifier.py` |
