@@ -1,9 +1,20 @@
-# TODO [PRINCE]: Python quote-in-clause verification check -> move failed claims to Quarantine.
-rom __future__ import annotations
+"""Deterministic quote-in-clause verification & Live Assumption Quarantine."""
+
+from __future__ import annotations
+
 import re
 from typing import Any, Iterable, Literal, Mapping, Optional, Sequence, Tuple
+
+from app.schemas.brief import (
+    Clause,
+    EvidenceDraft,
+    QuarantineReason,
+    VerificationResult,
+)
+
 MatchType = Literal["exact", "normalized"]
 VALID_DIFF_CATEGORIES = frozenset({"answered", "new", "changed"})
+
 _SMART_TRANSLATION = str.maketrans(
     {
         "\u2018": "'",
@@ -18,6 +29,8 @@ _SMART_TRANSLATION = str.maketrans(
         "\u00a0": " ",
     }
 )
+
+
 def _to_dict(item: Any) -> Any:
     """Convert a Pydantic model / dataclass-like object to a plain dict."""
     if isinstance(item, Mapping):
@@ -27,23 +40,30 @@ def _to_dict(item: Any) -> Any:
     if hasattr(item, "dict") and callable(item.dict):
         return item.dict()
     return item
-  ef build_clause_map(clauses: Iterable[Any]) -> dict[str, str]:
+
+
+def build_clause_map(clauses: Iterable[Any]) -> dict[str, str]:
     """Build a mapping ``{clause_id: clause_text}`` from dicts or model objects.
-    Accepts items containing ``id`` / ``clause_id`` and ``text`` keys or
-    attributes. Empty or malformed entries are ignored cleanly.
+
+    Accepts both ``id``/``text`` (contract dicts) and ``clause_id``/``original_text``
+    (Pydantic ``Clause`` objects).
     """
     clause_map: dict[str, str] = {}
     for raw in clauses:
         data = _to_dict(raw)
         if isinstance(data, Mapping):
             cid = data.get("id") or data.get("clause_id")
-            text = data.get("text")
+            text = data.get("text") if isinstance(data.get("text"), str) else data.get("original_text")
         else:
             cid = getattr(data, "id", None) or getattr(data, "clause_id", None)
             text = getattr(data, "text", None)
+            if not isinstance(text, str):
+                text = getattr(data, "original_text", None)
         if isinstance(cid, str) and cid.strip() and isinstance(text, str):
             clause_map[cid.strip()] = text
     return clause_map
+
+
 def _normalize_with_map(text: str) -> Tuple[str, list[int]]:
     """Normalize smart quotes/dashes and collapse whitespace while keeping
     an index map back to the original string character positions.
@@ -62,30 +82,27 @@ def _normalize_with_map(text: str) -> Tuple[str, list[int]]:
             out_chars.append(mapped)
             index_map.append(idx)
             in_whitespace = False
-    # Trim trailing collapsed space if present.
     if out_chars and out_chars[-1] == " ":
         out_chars.pop()
         index_map.pop()
-      return "".join(out_chars), index_map
+    return "".join(out_chars), index_map
+
+
 def _normalize_text(text: str) -> str:
     """Normalize smart quotes, dashes, and repeated whitespace."""
     normalized, _ = _normalize_with_map(text)
     return normalized
+
+
 def find_quote_offsets(
     quote: str,
     clause_text: str,
     *,
     case_sensitive: bool = True,
 ) -> Optional[Tuple[int, int, MatchType]]:
-    """Locate ``quote`` inside ``clause_text`` and return ``(start, end, match_type)``.
-    First checks for an exact raw substring match. If that fails, normalizes
-    typographic quotes/dashes and collapses whitespace runs so minor formatting
-    differences (such as line wraps) still map back to accurate original offsets.
-    Returns ``None`` if no verbatim match exists.
-    """
+    """Locate ``quote`` inside ``clause_text`` and return ``(start, end, match_type)``."""
     if not quote or not clause_text:
         return None
-    # 1. Exact substring match (preferred).
     exact_idx = clause_text.find(quote)
     if exact_idx != -1:
         return (exact_idx, exact_idx + len(quote), "exact")
@@ -93,7 +110,7 @@ def find_quote_offsets(
         ci_idx = clause_text.lower().find(quote.lower())
         if ci_idx != -1:
             return (ci_idx, ci_idx + len(quote), "normalized")
-    # 2. Normalized substring match (smart quotes/dashes + whitespace collapse).
+
     norm_clause, idx_map = _normalize_with_map(clause_text)
     norm_quote = _normalize_text(quote)
     if not norm_quote:
@@ -103,12 +120,12 @@ def find_quote_offsets(
     norm_idx = haystack.find(needle)
     if norm_idx == -1:
         return None
-      orig_start = idx_map[norm_idx]
+    orig_start = idx_map[norm_idx]
     orig_end_char = idx_map[norm_idx + len(needle) - 1]
     orig_end = orig_end_char + 1
-    # Preserve exact non-normalized quote length if possible when trailing chars
-    # match the original slice cleanly.
     return (orig_start, min(orig_end, len(clause_text)), "normalized")
+
+
 def verify_quote_in_clause(
     quote: Optional[str],
     clause_text: str,
@@ -118,12 +135,12 @@ def verify_quote_in_clause(
     strict_exact: bool = False,
 ) -> Tuple[bool, Optional[MatchType], Optional[Tuple[int, int]], Optional[str]]:
     """Verify that ``quote`` appears verbatim inside ``clause_text``.
+
     Returns ``(is_valid, match_type, span, error_reason)``.
     """
     if not isinstance(quote, str) or not quote.strip():
         return (False, None, None, "empty_quote")
     stripped = quote.strip()
-    # Reject degenerate punctuation-only or overly short quotes (e.g. "." or "a").
     alnum_count = len(re.findall(r"[A-Za-z0-9]", stripped))
     if len(stripped) < min_quote_length or alnum_count == 0:
         return (False, None, None, "quote_too_short")
@@ -136,11 +153,48 @@ def verify_quote_in_clause(
         if idx == -1:
             return (False, None, None, "quote_not_in_clause")
         return (True, "exact", (idx, idx + len(stripped)), None)
+
     result = find_quote_offsets(stripped, clause_text, case_sensitive=case_sensitive)
     if result is None:
         return (False, None, None, "quote_not_in_clause")
     start, end, match_type = result
     return (True, match_type, (start, end), None)
+
+
+def verify_evidence(
+    evidence: EvidenceDraft,
+    clauses: Sequence[Clause],
+) -> VerificationResult:
+    """Strict adapter used by FastAPI routes: verify exact quote offsets against ``Clause``."""
+    by_id = {c.clause_id: c for c in clauses}
+    clause = by_id.get(evidence.clause_id)
+    if clause is None:
+        return VerificationResult(
+            is_valid=False,
+            reason=QuarantineReason.UNKNOWN_CLAUSE,
+        )
+    if not evidence.quote or not evidence.quote.strip():
+        return VerificationResult(
+            is_valid=False,
+            reason=QuarantineReason.MISSING_EVIDENCE,
+        )
+
+    # Strict raw substring match inside clause.original_text so source[start:end] == quote.
+    local_idx = clause.original_text.find(evidence.quote)
+    if local_idx == -1:
+        return VerificationResult(
+            is_valid=False,
+            reason=QuarantineReason.QUOTE_NOT_FOUND,
+        )
+    start = clause.start_offset + local_idx
+    end = start + len(evidence.quote)
+    return VerificationResult(
+        is_valid=True,
+        start_offset=start,
+        end_offset=end,
+    )
+
+
 def _make_quarantine_entry(
     raw_item: Any,
     reason: str,
@@ -155,6 +209,8 @@ def _make_quarantine_entry(
         "quote": quote,
         "detail": detail,
     }
+
+
 def verify_item(
     raw_item: Any,
     clause_map: Mapping[str, str],
@@ -165,10 +221,7 @@ def verify_item(
     min_quote_length: int = 3,
     strict_exact: bool = False,
 ) -> Tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
-    """Verify a single extracted item against ``clause_map``.
-    Returns ``(verified_item, None)`` on success or ``(None, quarantine_entry)``
-    on failure.
-    """
+    """Verify a single extracted item against ``clause_map``."""
     data = _to_dict(raw_item)
     if not isinstance(data, Mapping):
         return (
@@ -188,7 +241,7 @@ def verify_item(
             _make_quarantine_entry(
                 raw_item=item,
                 reason="missing_clause_id",
-               quote=quote_raw if isinstance(quote_raw, str) else None,
+                quote=quote_raw if isinstance(quote_raw, str) else None,
                 detail="Item is missing a valid clause_id reference.",
             ),
         )
@@ -231,7 +284,7 @@ def verify_item(
             "quote_too_short": (
                 f"Quote '{str(quote_raw).strip()}' is too short or lacks alphanumeric content."
             ),
-           "quote_not_in_clause": (
+            "quote_not_in_clause": (
                 f"Quote was not found verbatim inside clause {clause_id}."
             ),
         }
@@ -250,6 +303,8 @@ def verify_item(
     item["match_type"] = match_type
     item["quote_span"] = [span[0], span[1]]
     return (item, None)
+
+
 def verify_analysis_result(
     raw_result: Mapping[str, Any],
     clauses: Sequence[Any],
@@ -258,15 +313,7 @@ def verify_analysis_result(
     min_quote_length: int = 3,
     strict_exact: bool = False,
 ) -> dict[str, Any]:
-    """Verify a full Gemini extraction payload against source ``clauses``.
-    Checks:
-    - ``requirements`` (quote field: ``quote``, requires ``summary``)
-    - ``expectation_gaps`` (quote field: ``phrase``, requires ``question``)
-    - ``brief_items`` (optional; quote field: ``quote``, requires ``summary``)
-    All rejected items are collected in ``quarantined`` with explicit reasons.
-    Non-clause fields such as ``missing_items`` and ``brief_summary`` are passed
-    through cleanly.
-    """
+    """Verify a full Gemini extraction payload against source ``clauses``."""
     clause_map = build_clause_map(clauses)
     quarantined: list[dict[str, Any]] = []
     verified_requirements: list[dict[str, Any]] = []
@@ -280,15 +327,15 @@ def verify_analysis_result(
             min_quote_length=min_quote_length,
             strict_exact=strict_exact,
         )
-      if verified is not None:
+        if verified is not None:
             verified.setdefault("id", f"R{len(verified_requirements) + 1}")
             verified_requirements.append(verified)
         elif rejected is not None:
             rejected["source_list"] = "requirements"
             quarantined.append(rejected)
+
     verified_gaps: list[dict[str, Any]] = []
     for raw_gap in raw_result.get("expectation_gaps") or []:
-        # Accept either 'phrase' or fallback 'quote' key for resilience.
         gap_data = _to_dict(raw_gap)
         quote_field = "phrase"
         if isinstance(gap_data, Mapping) and "phrase" not in gap_data and "quote" in gap_data:
@@ -310,6 +357,7 @@ def verify_analysis_result(
         elif rejected is not None:
             rejected["source_list"] = "expectation_gaps"
             quarantined.append(rejected)
+
     output: dict[str, Any] = {
         "requirements": verified_requirements,
         "expectation_gaps": verified_gaps,
@@ -328,7 +376,7 @@ def verify_analysis_result(
                 case_sensitive=case_sensitive,
                 min_quote_length=min_quote_length,
                 strict_exact=strict_exact,
-                )
+            )
             if verified is not None:
                 verified_brief_items.append(verified)
             elif rejected is not None:
@@ -336,6 +384,8 @@ def verify_analysis_result(
                 quarantined.append(rejected)
         output["brief_items"] = verified_brief_items
     return output
+
+
 def verify_diff_result(
     raw_diff: Mapping[str, Any],
     reply_clauses: Sequence[Any],
@@ -344,18 +394,16 @@ def verify_diff_result(
     min_quote_length: int = 3,
     strict_exact: bool = False,
 ) -> dict[str, Any]:
-    """Verify AI reply-diff items strictly against indexed ``reply_clauses``.
-    Accepts either a flat ``diff_items`` list or grouped ``answered``, ``new``,
-    and ``changed`` lists. Every verified item keeps a grounded ``reply_quote``
-    (stored under ``quote``) and ``quote_span`` pointing into ``reply_clauses``.
-    """
+    """Verify AI reply-diff items strictly against indexed ``reply_clauses``."""
     clause_map = build_clause_map(reply_clauses)
     quarantined: list[dict[str, Any]] = []
     verified_items: list[dict[str, Any]] = []
     candidates: list[dict[str, Any]] = []
+
     if isinstance(raw_diff.get("diff_items"), list):
         for entry in raw_diff["diff_items"]:
-            candidates.append(_to_dict(entry) if isinstance(_to_dict(entry), Mapping) else entry)
+            d = _to_dict(entry)
+            candidates.append(d if isinstance(d, Mapping) else entry)
     else:
         for cat in ("answered", "new", "changed"):
             for entry in raw_diff.get(cat) or []:
@@ -366,6 +414,7 @@ def verify_diff_result(
                     candidates.append(copy_item)
                 else:
                     candidates.append(item)
+
     for raw_item in candidates:
         data = _to_dict(raw_item)
         if not isinstance(data, Mapping):
@@ -377,7 +426,7 @@ def verify_diff_result(
                 )
             )
             continue
-          item = dict(data)
+        item = dict(data)
         category = str(item.get("category") or "").strip().lower()
         if category not in VALID_DIFF_CATEGORIES:
             quarantined.append(
@@ -393,7 +442,6 @@ def verify_diff_result(
                 )
             )
             continue
-        # Support both `clause_id`/`quote` and `reply_clause_id`/`reply_quote`.
         if "clause_id" not in item and "reply_clause_id" in item:
             item["clause_id"] = item["reply_clause_id"]
         if "quote" not in item and "reply_quote" in item:
@@ -412,10 +460,11 @@ def verify_diff_result(
             verified["id"] = verified.get("id") or f"D{len(verified_items) + 1}"
             verified.setdefault("decision", "pending")
             verified.setdefault("source", "ai")
-          verified_items.append(verified)
+            verified_items.append(verified)
         elif rejected is not None:
             rejected["source_list"] = f"diff.{category}"
             quarantined.append(rejected)
+
     return {
         "diff_items": verified_items,
         "answered": [i for i in verified_items if i["category"] == "answered"],

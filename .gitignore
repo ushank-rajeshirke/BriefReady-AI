@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Next.js build output
+.next/
+out/
+
+# Environment & secrets (never commit real keys)
+.env
+.env.local
+.env.*.local
+**/backend/.env
+**/frontend/.env.local
+
+# Logs & OS / Editor
+*.log
+.DS_Store
+Thumbs.db
+.vscode/

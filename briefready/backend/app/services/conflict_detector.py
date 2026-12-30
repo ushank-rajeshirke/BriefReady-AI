@@ -609,6 +609,7 @@ CONFLICT_RULES: tuple[ConflictRule, ...] = (
         ),
     ),
 )
+def _compile_term_pattern(term: str) -> re.Pattern[str]:
     """Build a case-insensitive word-boundary regex for ``term``."""
     escaped = re.escape(term.strip())
     # Allow flexible whitespace inside multi-word phrases.
@@ -659,7 +660,10 @@ def detect_vague_terms(
     Returns one grounded match per ``(clause_id, term)`` pair with exact
     character ``span`` offsets for click-to-highlight in ``ClauseViewer``.
     """
-      for clause_id, text in clause_map.items():
+    clause_map = build_clause_map(clauses)
+    results: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for clause_id, text in clause_map.items():
         for rule in rules:
             pattern = _compile_term_pattern(rule.term)
             match = pattern.search(text)
@@ -709,7 +713,7 @@ def detect_conflicts(
             if key not in seen_ev:
                 seen_ev.add(key)
                 evidence.append(entry)
-              matched_terms = list(
+        matched_terms = list(
             dict.fromkeys([m["term"] for m in matches_a] + [m["term"] for m in matches_b])
         )
         clause_ids = list(dict.fromkeys(e["clause_id"] for e in evidence))
@@ -747,7 +751,7 @@ def build_fallback_expectation_gaps(
         term = str(match["term"]).lower()
         if term in seen_terms:
             continue
-           seen_terms.add(term)
+        seen_terms.add(term)
         gaps.append(
             {
                 "id": f"G{len(gaps) + 1}",
@@ -772,3 +776,32 @@ def analyze_signals(clauses: Sequence[Any]) -> dict[str, Any]:
         "conflicts": conflicts,
         "fallback_expectation_gaps": build_fallback_expectation_gaps(vague_terms),
     }
+
+
+def detect_requirement_conflicts(requirements: Sequence[Any]) -> list[dict[str, Any]]:
+    """FastAPI adapter: scan verified ``Requirement`` statements/evidence for rule conflicts."""
+    pseudo_clauses = []
+    for req in requirements:
+        req_id = getattr(req, "requirement_id", None) or (req.get("requirement_id") if isinstance(req, Mapping) else None)
+        stmt = getattr(req, "statement", None) or (req.get("statement") if isinstance(req, Mapping) else "")
+        ev_list = getattr(req, "evidence", None) or (req.get("evidence") if isinstance(req, Mapping) else [])
+        quotes = " ".join(
+            getattr(e, "quote", None) or (e.get("quote", "") if isinstance(e, Mapping) else "")
+            for e in (ev_list or [])
+        )
+        if req_id:
+            pseudo_clauses.append({"id": req_id, "text": f"{stmt} {quotes}".strip()})
+
+    raw_alerts = detect_conflicts(pseudo_clauses)
+    drafts: list[dict[str, Any]] = []
+    for alert in raw_alerts:
+        ids = alert["clause_ids"]
+        if len(ids) >= 2:
+            drafts.append(
+                {
+                    "requirement_ids": ids,
+                    "severity": alert["severity"],
+                    "explanation": f"{alert['title']}: {alert['explanation']}",
+                }
+            )
+    return drafts

@@ -1,4 +1,3 @@
-# TODO [ATHARVA]: FastAPI app, CORS, security headers, and health check endpoint.
 """Application factory. Run with: uvicorn app.main:create_app --factory"""
 
 import logging
@@ -191,7 +190,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Added last = outermost, so CORS headers also appear on 413, 429 and 500.
     app.add_middleware(GuardMiddleware, settings=settings)
     app.add_middleware(
-        CORSMiddleware, allow_origins=settings.allowed_origins,
-        allow_methods=["GET", "POST"], allow_headers=["Content-Type"],
-        expose_headers=["Retry-After", "X-Request-ID"], allow_credentials=False)
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type"],
+        expose_headers=["Retry-After", "X-Request-ID"],
+        allow_credentials=False,
+    )
     return app

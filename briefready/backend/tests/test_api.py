@@ -1,5 +1,4 @@
-# TODO [ATHARVA]: Endpoint validation, CORS, and rate-limit tests.
-"""API tests. Prince's services are replaced by test doubles; no API key is needed."""
+"""API tests. AI calls are replaced by test doubles; no real API key is needed."""
 
 import asyncio
 import logging
@@ -50,7 +49,7 @@ async def compute_diff(brief, clauses):
 
 def make_client(extract_fn=extract, **overrides):
     values = {"gemini_api_key": "test", "gemini_model": "test-model",
-              "allowed_origin": ORIGIN, "rate_limit": 100} | overrides
+              "allowed_origins_env": ORIGIN, "rate_limit": 100} | overrides
     app = create_app(Settings(_env_file=None, **values))
     app.dependency_overrides = {
         routes.get_ai_client: lambda: SimpleNamespace(extract_requirements=extract_fn),
@@ -75,8 +74,20 @@ def test_health_root_and_headers():
     response = client.get("/health")
     assert response.json()["status"] == "ok"
     assert response.headers["x-content-type-options"] == "nosniff"
+    api_health = client.get("/api/health").json()
+    assert api_health["status"] == "ok"
+    assert api_health["gemini_configured"] is True
+    assert api_health["model"] == "test-model"
+    assert api_health["mode"] == "stateless-in-memory"
     assert client.get("/").json()["name"] == "BriefReady API"
     assert client.get("/nope").json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_health_when_gemini_key_missing():
+    client = make_client(gemini_api_key="")
+    data = client.get("/api/health").json()
+    assert data["status"] == "ok"
+    assert data["gemini_configured"] is False
 
 
 def test_analyze_quarantines_unsupported_claims():
@@ -147,15 +158,28 @@ def test_timeout_and_malformed_ai_output():
     assert analyze(make_client(junk)).status_code == 502
 
 
-def test_missing_teammate_module():
-    client = make_client()
-    client.app.dependency_overrides = {}
-    response = analyze(client)
-    # Passes before and after Prince's modules exist, without calling Gemini early.
+def test_analyze_enriches_draft_brief_deliverables_and_meta():
+    body = analyze(make_client()).json()
+    assert "draft_brief" in body and "online ordering" not in ""
+    assert body["meta"]["mode"] == "stateless-in-memory"
+    assert body["meta"]["clause_count"] == len(body["clauses"])
+    assert body["meta"]["quarantined_count"] == len(body["quarantined"])
+    assert len(body["deliverables"]) == 1  # only Confirmed REQ-1
+
+
+def test_missing_api_key_returns_safe_503(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
     try:
-        routes.get_ai_client()
-    except routes.ApiError:
-        assert response.json()["error"]["code"] == "SERVICE_NOT_READY"
+        client = make_client(gemini_api_key="")
+        client.app.dependency_overrides = {}
+        response = analyze(client)
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "AI_UNAVAILABLE"
+    finally:
+        get_settings.cache_clear()
 
 
 def test_diff_keeps_original_and_requires_approval():

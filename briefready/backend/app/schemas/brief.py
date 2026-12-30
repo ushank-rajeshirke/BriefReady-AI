@@ -1,5 +1,4 @@
-# TODO [ATHARVA]: Strict Pydantic v2 request/response models matching docs/api-contract.md.
-"""Shared contract: API models, AI draft models and shared exceptions."""
+"""Shared contract: API models, AI draft models, and shared exceptions."""
 
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -44,6 +43,13 @@ class RequirementCategory(StrEnum):
     OTHER = "other"
 
 
+class SourceChannel(StrEnum):
+    WHATSAPP = "WhatsApp"
+    SLACK = "Slack"
+    EMAIL = "Email"
+    SAMPLE = "Sample"
+
+
 class Origin(StrEnum):
     AI = "ai"
     USER = "user"
@@ -80,6 +86,7 @@ class ApiModel(BaseModel):
 
 
 # ---------- API models ----------
+
 
 class Clause(ApiModel):
     clause_id: str = Field(pattern=r"^[CR][1-9]\d*$", description="C=request, R=reply")
@@ -133,6 +140,13 @@ class ClarificationQuestion(ApiModel):
     requirement_ids: list[str] = Field(max_length=200)
 
 
+class DeliverableItem(ApiModel):
+    id: str
+    text: ShortText
+    checked: bool = True
+    clause_id: str | None = None
+
+
 class QuarantinedItem(ApiModel):
     quarantine_id: str
     item_type: QuarantineItemType
@@ -142,18 +156,40 @@ class QuarantinedItem(ApiModel):
     reason: QuarantineReason
 
 
+class ResponseMeta(ApiModel):
+    model: str
+    mode: Literal["stateless-in-memory"] = "stateless-in-memory"
+    gemini_configured: bool
+    clause_count: int
+    quarantined_count: int
+    conflict_count: int = 0
+
+
+class HealthResponse(ApiModel):
+    status: Literal["ok"] = "ok"
+    version: str
+    gemini_configured: bool
+    model: str
+    mode: Literal["stateless-in-memory"] = "stateless-in-memory"
+
+
 class AnalyzeRequest(ApiModel):
     request_text: SourceText = Field(description="The client's request, unmodified")
+    channel: SourceChannel = SourceChannel.WHATSAPP
 
 
 class AnalyzeResponse(ApiModel):
     source_text: str
+    channel: SourceChannel = SourceChannel.WHATSAPP
     clauses: list[Clause]
     requirements: list[Requirement]
     expectation_gaps: list[ExpectationGap]
     conflicts: list[ConflictAlert]
     questions: list[ClarificationQuestion]
     quarantined: list[QuarantinedItem]
+    draft_brief: str = ""
+    deliverables: list[DeliverableItem] = Field(default_factory=list)
+    meta: ResponseMeta | None = None
 
 
 class LockedBrief(ApiModel):
@@ -193,6 +229,7 @@ class DiffResponse(ApiModel):
     reply_clauses: list[Clause]
     items: list[DiffItem]
     quarantined: list[QuarantinedItem]
+    meta: ResponseMeta | None = None
 
 
 class ErrorDetail(ApiModel):
@@ -212,8 +249,7 @@ class ErrorResponse(ApiModel):
 
 
 # ---------- AI draft models (untrusted until verified) ----------
-# Extra keys are ignored: they are never read, and "forbid" puts
-# additionalProperties into the schema, which Gemini may reject.
+
 
 class DraftModel(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -277,11 +313,17 @@ class VerificationResult(DraftModel):
 
 # ---------- shared exceptions ----------
 
+
 class ApiError(Exception):
     """An error that is safe to show to the client."""
 
-    def __init__(self, status: int, code: str, message: str,
-                 details: list[ErrorDetail] | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        details: list[ErrorDetail] | None = None,
+    ) -> None:
         super().__init__(code)
         self.status, self.code, self.message = status, code, message
         self.details = details or []

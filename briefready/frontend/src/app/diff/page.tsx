@@ -1,1 +1,5 @@
-// TODO [USHANK]: Scope-Lock Diff page — Lock Brief button, paste client reply, and Accept/Reject diff controls.
+import { redirect } from "next/navigation";
+
+export default function LegacyDiffRedirect() {
+  redirect("/scope-lock");
+}

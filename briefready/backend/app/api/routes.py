@@ -1,4 +1,3 @@
-# TODO [ATHARVA]: Implement stateless POST /api/analyze and POST /api/diff routes.
 """API endpoints. This is the only place AI drafts become trusted response objects."""
 
 import asyncio
@@ -13,27 +12,55 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.core.config import Settings
 from app.schemas.brief import (
-    AIResponseError, AITimeoutError, AnalyzeRequest, AnalyzeResponse, ApiError,
-    ChangeType, ClarificationQuestion, Clause, ConflictAlert, ConflictDraft,
-    DiffDraft, DiffItem, DiffRequest, DiffResponse, ErrorResponse, Evidence,
-    EvidenceDraft, ExpectationGap, ExtractionDraft, LockedBrief, QuarantinedItem,
-    QuarantineItemType, QuarantineReason, Requirement, RequirementStatus,
+    AIResponseError,
+    AITimeoutError,
+    AnalyzeRequest,
+    AnalyzeResponse,
+    ApiError,
+    ChangeType,
+    ClarificationQuestion,
+    Clause,
+    ConflictAlert,
+    ConflictDraft,
+    DeliverableItem,
+    DiffDraft,
+    DiffItem,
+    DiffRequest,
+    DiffResponse,
+    ErrorResponse,
+    Evidence,
+    EvidenceDraft,
+    ExpectationGap,
+    ExtractionDraft,
+    HealthResponse,
+    LockedBrief,
+    QuarantinedItem,
+    QuarantineItemType,
+    QuarantineReason,
+    Requirement,
+    RequirementStatus,
+    ResponseMeta,
     VerificationResult,
 )
 from app.services.clause_indexer import index_clauses
 
 T = TypeVar("T")
+API_VERSION = "1.0.0"
 
 
-# ---------- interfaces Prince implements ----------
+# ---------- Service protocols ----------
+
 
 class AIClient(Protocol):
     async def extract_requirements(self, clauses: list[Clause]) -> ExtractionDraft: ...
 
 
 class Verifier(Protocol):
-    def verify_evidence(self, evidence: EvidenceDraft,
-                        clauses: list[Clause]) -> VerificationResult: ...
+    def verify_evidence(
+        self,
+        evidence: EvidenceDraft,
+        clauses: list[Clause],
+    ) -> VerificationResult: ...
 
 
 class ConflictDetector(Protocol):
@@ -41,16 +68,18 @@ class ConflictDetector(Protocol):
 
 
 class DiffEngine(Protocol):
-    async def compute_diff(self, brief: LockedBrief,
-                           reply_clauses: list[Clause]) -> DiffDraft: ...
+    async def compute_diff(
+        self,
+        brief: LockedBrief,
+        reply_clauses: list[Clause],
+    ) -> DiffDraft: ...
 
 
 def _load(module: str, function: str) -> Any:
-    """Import a teammate's module lazily so the API runs before it exists."""
+    """Import a service module lazily so routes stay decoupled and testable."""
     try:
         loaded = importlib.import_module(module)
     except ModuleNotFoundError as exc:
-        # Only "their module or package is absent" counts; other import errors surface.
         if not exc.name or not f"{module}.".startswith(f"{exc.name}."):
             raise
         loaded = None
@@ -68,7 +97,13 @@ def get_verifier() -> Verifier:
 
 
 def get_conflict_detector() -> ConflictDetector:
-    return _load("app.services.conflict_detector", "detect_conflicts")
+    mod = _load("app.services.conflict_detector", "detect_requirement_conflicts")
+
+    class _Adapter:
+        def detect_conflicts(self, requirements: list[Requirement]) -> list[ConflictDraft]:
+            return mod.detect_requirement_conflicts(requirements)
+
+    return _Adapter()
 
 
 def get_diff_engine() -> DiffEngine:
@@ -81,10 +116,14 @@ def get_app_settings(request: Request) -> Settings:
 
 # ---------- helpers ----------
 
+
 def _check_length(text: str, field: str, settings: Settings) -> None:
     if len(text) > settings.max_input_length:
-        raise ApiError(413, "PAYLOAD_TOO_LARGE",
-                       f"{field} exceeds {settings.max_input_length} characters.")
+        raise ApiError(
+            413,
+            "PAYLOAD_TOO_LARGE",
+            f"{field} exceeds {settings.max_input_length} characters.",
+        )
 
 
 async def _call_ai(call: Awaitable[T], timeout: float) -> T:
@@ -103,9 +142,12 @@ def _validated(model: Any, value: Any) -> Any:
         raise AIResponseError from None
 
 
-def _ground(drafts: list[EvidenceDraft], clauses: list[Clause], source: str,
-            verifier: Verifier,
-            ) -> tuple[list[Evidence], tuple[EvidenceDraft, QuarantineReason] | None]:
+def _ground(
+    drafts: list[EvidenceDraft],
+    clauses: list[Clause],
+    source: str,
+    verifier: Verifier,
+) -> tuple[list[Evidence], tuple[EvidenceDraft, QuarantineReason] | None]:
     """Verify every quote. Returns (evidence, None) or ([], (draft, reason))."""
     by_id = {c.clause_id: c for c in clauses}
     verified: list[Evidence] = []
@@ -115,14 +157,23 @@ def _ground(drafts: list[EvidenceDraft], clauses: list[Clause], source: str,
         if clause is None:
             return [], (draft, QuarantineReason.UNKNOWN_CLAUSE)
         start, end = result.start_offset, result.end_offset
-        # Second check: the offsets must really point at the quote in this clause.
-        if not (result.is_valid and draft.quote.strip()
-                and start is not None and end is not None
-                and clause.start_offset <= start < end <= clause.end_offset
-                and source[start:end] == draft.quote):
+        if not (
+            result.is_valid
+            and draft.quote.strip()
+            and start is not None
+            and end is not None
+            and clause.start_offset <= start < end <= clause.end_offset
+            and source[start:end] == draft.quote
+        ):
             return [], (draft, result.reason or QuarantineReason.QUOTE_NOT_FOUND)
-        verified.append(Evidence(clause_id=draft.clause_id, quote=draft.quote,
-                                 start_offset=start, end_offset=end))
+        verified.append(
+            Evidence(
+                clause_id=draft.clause_id,
+                quote=draft.quote,
+                start_offset=start,
+                end_offset=end,
+            )
+        )
     return verified, None
 
 
@@ -130,14 +181,23 @@ class _Quarantine:
     def __init__(self) -> None:
         self.items: list[QuarantinedItem] = []
 
-    def add(self, item_type: QuarantineItemType, statement: str,
-            reason: QuarantineReason, draft: EvidenceDraft | None = None) -> None:
-        self.items.append(QuarantinedItem(
-            quarantine_id=f"QT-{len(self.items) + 1}", item_type=item_type,
-            statement=statement, reason=reason,
-            claimed_clause_id=draft.clause_id if draft else None,
-            claimed_quote=draft.quote if draft else None,
-        ))
+    def add(
+        self,
+        item_type: QuarantineItemType,
+        statement: str,
+        reason: QuarantineReason,
+        draft: EvidenceDraft | None = None,
+    ) -> None:
+        self.items.append(
+            QuarantinedItem(
+                quarantine_id=f"QT-{len(self.items) + 1}",
+                item_type=item_type,
+                statement=statement,
+                reason=reason,
+                claimed_clause_id=draft.clause_id if draft else None,
+                claimed_quote=draft.quote if draft else None,
+            )
+        )
 
 
 def _check_brief(brief: LockedBrief) -> None:
@@ -159,13 +219,71 @@ def _fingerprint(brief: LockedBrief) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _build_draft_brief(
+    channel: str,
+    requirements: list[Requirement],
+    questions: list[ClarificationQuestion],
+    quarantined: list[QuarantinedItem],
+) -> tuple[str, list[DeliverableItem]]:
+    confirmed = [r for r in requirements if r.status is RequirementStatus.CONFIRMED]
+    unclear = [r for r in requirements if r.status is RequirementStatus.UNCLEAR]
+    missing = [r for r in requirements if r.status is RequirementStatus.MISSING]
+
+    deliverables = [
+        DeliverableItem(
+            id=f"d-{idx}",
+            text=r.statement,
+            checked=True,
+            clause_id=r.evidence[0].clause_id if r.evidence else None,
+        )
+        for idx, r in enumerate(confirmed, start=1)
+    ]
+
+    lines = [
+        f"# BriefReady Draft Brief ({channel})",
+        "",
+        "## Confirmed Scope (Quote-Verified)",
+        *([f"- [{r.evidence[0].clause_id}] {r.statement}" for r in confirmed if r.evidence] or ["- None verified yet."]),
+        "",
+        "## Unclear / Pending Confirmation",
+        *([f"- [{r.evidence[0].clause_id}] {r.statement}" for r in unclear if r.evidence] or ["- None flagged."]),
+        "",
+        "## Missing Decisions",
+        *([f"- {r.statement}" for r in missing] or ["- None missing."]),
+    ]
+    if questions:
+        lines.extend(["", "## Questions to Send Client", *[f"- {q.question}" for q in questions]])
+    if quarantined:
+        lines.extend(
+            [
+                "",
+                "## Excluded / Quarantined Claims",
+                *[f"- [{q.quarantine_id}] {q.statement} ({q.reason.value})" for q in quarantined],
+            ]
+        )
+    return "\n".join(lines), deliverables
+
+
 # ---------- endpoints ----------
 
 router = APIRouter(
     prefix="/api",
-    responses={code: {"model": ErrorResponse}
-               for code in (400, 413, 422, 429, 500, 502, 503, 504)},
+    responses={
+        code: {"model": ErrorResponse}
+        for code in (400, 413, 422, 429, 500, 502, 503, 504)
+    },
 )
+
+
+@router.get("/health", response_model=HealthResponse)
+async def api_health(settings: Settings = Depends(get_app_settings)) -> HealthResponse:
+    return HealthResponse(
+        status="ok",
+        version=API_VERSION,
+        gemini_configured=settings.gemini_configured,
+        model=settings.gemini_model,
+        mode="stateless-in-memory",
+    )
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
@@ -189,14 +307,18 @@ async def analyze(
 
     quarantine = _Quarantine()
     requirements: list[Requirement] = []
-    ids: dict[str, str] = {}  # model's temporary ref -> server ID
+    ids: dict[str, str] = {}
 
     for item in draft.requirements:
         kind = QuarantineItemType.REQUIREMENT
         missing = item.status is RequirementStatus.MISSING
         if missing and item.evidence:
-            quarantine.add(kind, item.statement, QuarantineReason.INVALID_REFERENCE,
-                           item.evidence[0])
+            quarantine.add(
+                kind,
+                item.statement,
+                QuarantineReason.INVALID_REFERENCE,
+                item.evidence[0],
+            )
             continue
         if not missing and not item.evidence:
             quarantine.add(kind, item.statement, QuarantineReason.MISSING_EVIDENCE)
@@ -206,47 +328,95 @@ async def analyze(
             quarantine.add(kind, item.statement, failure[1], failure[0])
             continue
         ids[item.ref] = f"REQ-{len(requirements) + 1}"
-        requirements.append(Requirement(
-            requirement_id=ids[item.ref], statement=item.statement,
-            category=item.category, status=item.status, evidence=evidence))
+        requirements.append(
+            Requirement(
+                requirement_id=ids[item.ref],
+                statement=item.statement,
+                category=item.category,
+                status=item.status,
+                evidence=evidence,
+            )
+        )
 
     gaps: list[ExpectationGap] = []
     for gap in draft.gaps:
         evidence, failure = _ground([gap.evidence], clauses, source, verifier)
         if failure:
-            quarantine.add(QuarantineItemType.EXPECTATION_GAP, gap.explanation,
-                           failure[1], failure[0])
+            quarantine.add(
+                QuarantineItemType.EXPECTATION_GAP,
+                gap.explanation,
+                failure[1],
+                failure[0],
+            )
             continue
-        gaps.append(ExpectationGap(
-            gap_id=f"GAP-{len(gaps) + 1}", requirement_id=ids.get(gap.requirement_ref or ""),
-            evidence=evidence[0], explanation=gap.explanation,
-            interpretations=gap.interpretations))
+        gaps.append(
+            ExpectationGap(
+                gap_id=f"GAP-{len(gaps) + 1}",
+                requirement_id=ids.get(gap.requirement_ref or ""),
+                evidence=evidence[0],
+                explanation=gap.explanation,
+                interpretations=gap.interpretations,
+            )
+        )
 
     questions: list[ClarificationQuestion] = []
     for question in draft.questions:
         linked = list(dict.fromkeys(ids[r] for r in question.requirement_refs if r in ids))
         if question.requirement_refs and not linked:
-            continue  # it was only about rejected claims
-        questions.append(ClarificationQuestion(
-            question_id=f"Q-{len(questions) + 1}", question=question.question,
-            priority=question.priority, requirement_ids=linked))
+            continue
+        questions.append(
+            ClarificationQuestion(
+                question_id=f"Q-{len(questions) + 1}",
+                question=question.question,
+                priority=question.priority,
+                requirement_ids=linked,
+            )
+        )
 
     found: list[ConflictDraft] = _validated(
         list[ConflictDraft],
-        detector.detect_conflicts([r.model_copy(deep=True) for r in requirements]))
+        detector.detect_conflicts([r.model_copy(deep=True) for r in requirements]),
+    )
     accepted = set(ids.values())
     conflicts: list[ConflictAlert] = []
     for conflict in found:
         linked = list(dict.fromkeys(conflict.requirement_ids))
         if len(linked) >= 2 and accepted.issuperset(linked):
-            conflicts.append(ConflictAlert(
-                conflict_id=f"CON-{len(conflicts) + 1}", requirement_ids=linked,
-                severity=conflict.severity, explanation=conflict.explanation))
+            conflicts.append(
+                ConflictAlert(
+                    conflict_id=f"CON-{len(conflicts) + 1}",
+                    requirement_ids=linked,
+                    severity=conflict.severity,
+                    explanation=conflict.explanation,
+                )
+            )
+
+    draft_brief, deliverables = _build_draft_brief(
+        payload.channel.value,
+        requirements,
+        questions,
+        quarantine.items,
+    )
 
     return AnalyzeResponse(
-        source_text=source, clauses=clauses, requirements=requirements,
-        expectation_gaps=gaps, conflicts=conflicts, questions=questions,
-        quarantined=quarantine.items)
+        source_text=source,
+        channel=payload.channel,
+        clauses=clauses,
+        requirements=requirements,
+        expectation_gaps=gaps,
+        conflicts=conflicts,
+        questions=questions,
+        quarantined=quarantine.items,
+        draft_brief=draft_brief,
+        deliverables=deliverables,
+        meta=ResponseMeta(
+            model=settings.gemini_model,
+            gemini_configured=settings.gemini_configured,
+            clause_count=len(clauses),
+            quarantined_count=len(quarantine.items),
+            conflict_count=len(conflicts),
+        ),
+    )
 
 
 @router.post("/diff", response_model=DiffResponse)
@@ -264,10 +434,10 @@ async def diff(
     if not reply_clauses:
         raise ApiError(422, "VALIDATION_ERROR", "No readable content was found.")
 
-    # The engine gets copies, so it cannot alter the original brief.
     raw = await _call_ai(
         engine.compute_diff(brief.model_copy(deep=True), list(reply_clauses)),
-        settings.ai_timeout_seconds)
+        settings.ai_timeout_seconds,
+    )
     draft: DiffDraft = _validated(DiffDraft, raw)
 
     known = {r.requirement_id: r for r in brief.requirements}
@@ -293,21 +463,45 @@ async def diff(
         if change.requirement_id:
             previous = known[change.requirement_id].statement
             resolved.add(change.requirement_id)
-        items.append(DiffItem(
-            diff_id=f"D-{len(items) + 1}", change_type=ChangeType(change.change_type),
-            requirement_id=change.requirement_id, previous_statement=previous,
-            proposed_statement=statement, evidence=evidence, requires_approval=True))
+        items.append(
+            DiffItem(
+                diff_id=f"D-{len(items) + 1}",
+                change_type=ChangeType(change.change_type),
+                requirement_id=change.requirement_id,
+                previous_statement=previous,
+                proposed_statement=statement,
+                evidence=evidence,
+                requires_approval=True,
+            )
+        )
 
     for requirement in brief.requirements:
-        if (requirement.status is not RequirementStatus.CONFIRMED
-                and requirement.requirement_id not in resolved):
-            items.append(DiffItem(
-                diff_id=f"D-{len(items) + 1}", change_type=ChangeType.UNANSWERED,
-                requirement_id=requirement.requirement_id,
-                previous_statement=requirement.statement, proposed_statement=None,
-                evidence=[], requires_approval=False))
+        if (
+            requirement.status is not RequirementStatus.CONFIRMED
+            and requirement.requirement_id not in resolved
+        ):
+            items.append(
+                DiffItem(
+                    diff_id=f"D-{len(items) + 1}",
+                    change_type=ChangeType.UNANSWERED,
+                    requirement_id=requirement.requirement_id,
+                    previous_statement=requirement.statement,
+                    proposed_statement=None,
+                    evidence=[],
+                    requires_approval=False,
+                )
+            )
 
     return DiffResponse(
-        brief_fingerprint=_fingerprint(brief), reply_text=reply,
-        reply_clauses=reply_clauses, items=items, quarantined=quarantine.items)
-    
+        brief_fingerprint=_fingerprint(brief),
+        reply_text=reply,
+        reply_clauses=reply_clauses,
+        items=items,
+        quarantined=quarantine.items,
+        meta=ResponseMeta(
+            model=settings.gemini_model,
+            gemini_configured=settings.gemini_configured,
+            clause_count=len(reply_clauses),
+            quarantined_count=len(quarantine.items),
+        ),
+    )

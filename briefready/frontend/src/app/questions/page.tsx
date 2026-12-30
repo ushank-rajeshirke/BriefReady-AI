@@ -1,1 +1,5 @@
-// TODO [USHANK]: Questions page — ConflictAlertBanner, ExpectationGapCards, and Copy Questions (most important first).
+import { redirect } from "next/navigation";
+
+export default function LegacyQuestionsRedirect() {
+  redirect("/workspace?tab=gaps");
+}
